@@ -50,6 +50,7 @@ interface LeaveApplication {
   application_number: string;
   leave_type: string;
   leave_location: string;
+  leave_details?: string | null;
   start_date: string;
   end_date: string;
   days_count: number;
@@ -645,6 +646,13 @@ export default function PendingRequestsPage() {
                         <p className="font-medium">{formatLeaveLocation(viewRequest.leave_location)}</p>
                       </div>
                     </>
+                  )}
+
+                  {viewRequest.leave_details && (
+                    <div className="col-span-2">
+                      <Label className="text-muted-foreground">Details (Specify)</Label>
+                      <p className="font-medium">{viewRequest.leave_details}</p>
+                    </div>
                   )}
 
                   {isMonetization && !isCombined && (

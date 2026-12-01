@@ -273,6 +273,8 @@ export default function ApplyLeavePage() {
   const [reason, setReason] = useState('');
   const [location, setLocation] = useState<'within_ph' | 'abroad'>('within_ph');
   const [hospitalDetails, setHospitalDetails] = useState('');
+  const [patientType, setPatientType] = useState<'' | 'In Hospital' | 'Out Patient'>('');
+  const [abroadDetails, setAbroadDetails] = useState('');
   const [commutation, setCommutation] = useState<'requested' | 'not_requested'>('not_requested');
   const [monetizationRequested, setMonetizationRequested] = useState(false);
   const [monetizationVlDays, setMonetizationVlDays] = useState('');
@@ -356,6 +358,10 @@ export default function ApplyLeavePage() {
   useEffect(() => {
     setStartDate('');
     setEndDate('');
+    setLocation('within_ph');
+    setAbroadDetails('');
+    setPatientType('');
+    setHospitalDetails('');
   }, [leaveType]);
 
   // ---------------------------------------------------------------------------
@@ -503,6 +509,20 @@ export default function ApplyLeavePage() {
       return;
     }
 
+    const hasLocation = leaveType === 'vacation' || leaveType === 'special_privilege';
+    if (hasLocation && location === 'abroad' && !abroadDetails.trim()) {
+      toast.error('Please specify where abroad you will go');
+      return;
+    }
+
+    // "Specify" text shown to the approvers
+    let leaveDetails = '';
+    if (hasLocation && location === 'abroad') {
+      leaveDetails = abroadDetails.trim();
+    } else if (leaveType === 'sick') {
+      leaveDetails = [patientType, hospitalDetails.trim()].filter(Boolean).join(': ');
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -529,10 +549,7 @@ export default function ApplyLeavePage() {
       formData.append('monetization_sl_days', monetizationRequested ? String(slDays) : '0');
       formData.append('commutation_requested', commutation === 'requested' ? '1' : '0');
 
-      // Add hospital details if sick leave
-      if (leaveType === 'sick' && hospitalDetails) {
-        formData.append('hospital_details', hospitalDetails);
-      }
+      formData.append('leave_details', leaveDetails);
 
       // Add files to FormData
       uploadedFiles.forEach((file) => {
@@ -671,7 +688,7 @@ export default function ApplyLeavePage() {
                 )}
 
                 {/* Vacation/Sick Leave Details */}
-                {leaveType === 'vacation' && (
+                {(leaveType === 'vacation' || leaveType === 'special_privilege') && (
                   <div className="space-y-3 rounded-lg border p-4">
                     <Label>Details of Leave (Vacation/Special Privilege Leave)</Label>
                     <RadioGroup value={location} onValueChange={(v) => setLocation(v as 'within_ph' | 'abroad')}>
@@ -684,6 +701,14 @@ export default function ApplyLeavePage() {
                         <Label htmlFor="abroad" className="font-normal">Abroad (Specify)</Label>
                       </div>
                     </RadioGroup>
+                    {location === 'abroad' && (
+                      <Input
+                        placeholder="Specify country / place"
+                        value={abroadDetails}
+                        onChange={(e) => setAbroadDetails(e.target.value)}
+                        required
+                      />
+                    )}
                   </div>
                 )}
 
@@ -692,11 +717,19 @@ export default function ApplyLeavePage() {
                     <Label>Details of Leave (Sick Leave)</Label>
                     <div className="space-y-2">
                       <div className="flex items-center space-x-2">
-                        <Checkbox id="in_hospital" />
+                        <Checkbox
+                          id="in_hospital"
+                          checked={patientType === 'In Hospital'}
+                          onCheckedChange={(c) => setPatientType(c ? 'In Hospital' : '')}
+                        />
                         <Label htmlFor="in_hospital" className="font-normal">In Hospital (Specify Illness)</Label>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <Checkbox id="out_patient" />
+                        <Checkbox
+                          id="out_patient"
+                          checked={patientType === 'Out Patient'}
+                          onCheckedChange={(c) => setPatientType(c ? 'Out Patient' : '')}
+                        />
                         <Label htmlFor="out_patient" className="font-normal">Out Patient (Specify Illness)</Label>
                       </div>
                     </div>
@@ -1050,9 +1083,7 @@ export default function ApplyLeavePage() {
                 <div className="flex items-start gap-2 rounded-lg bg-muted p-3 text-sm">
                   <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
                   <p className="text-muted-foreground">
-                    {isFaculty
-                      ? 'Your application will be reviewed by HR, then forwarded to OVCAF for final approval.'
-                      : 'Your application will be reviewed by HR, then forwarded to OVCAA, then OVCAF for final approval.'}
+                    Your application will be reviewed by HR, then forwarded to OVCAA, then OVCAF for final approval.
                   </p>
                 </div>
 

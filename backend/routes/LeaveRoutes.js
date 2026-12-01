@@ -95,7 +95,7 @@ router.post('/apply', upload.array('attachments', 5), async (req, res) => {
   try {
     console.log('📨 Leave application received');
     console.log('Request body:', req.body);
-    const { employee_id, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, monetization_vl_days, monetization_sl_days, commutation_requested } = req.body;
+    const { employee_id, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, monetization_vl_days, monetization_sl_days, commutation_requested, leave_details } = req.body;
 
     // Also fetch the vacation balance so we can validate the monetization request
     const [users] = await db.query('SELECT id, vacation_leave_balance, sick_leave_balance FROM users WHERE employee_id = $1', [employee_id]);
@@ -135,8 +135,8 @@ router.post('/apply', upload.array('attachments', 5), async (req, res) => {
     const [countResult] = await db.query('SELECT COUNT(*) as count FROM leave_applications WHERE EXTRACT(YEAR FROM created_at) = $1', [year]);
     const appNumber = `LV-${year}-${String(parseInt(countResult[0].count) + 1).padStart(4, '0')}`;
     const [result] = await db.query(
-      `INSERT INTO leave_applications (employee_id, application_number, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, commutation_requested, monetization_days, monetization_vl_days, monetization_sl_days, status, current_approver) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'pending', 'hr') RETURNING id`,
-      [employee_id, appNumber, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, commutation_requested, monetizationDays, monetizationVlDays, monetizationSlDays]
+      `INSERT INTO leave_applications (employee_id, application_number, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, commutation_requested, monetization_days, monetization_vl_days, monetization_sl_days, leave_details, status, current_approver) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', 'hr') RETURNING id`,
+      [employee_id, appNumber, leave_type, leave_location, start_date, end_date, days_count, reason, monetize_credits, commutation_requested, monetizationDays, monetizationVlDays, monetizationSlDays, leave_details || null]
     );
     const leaveAppId = result[0].id;
     console.log('✅ Leave application created with ID:', leaveAppId, '| monetization VL/SL:', monetizationVlDays, '/', monetizationSlDays);
