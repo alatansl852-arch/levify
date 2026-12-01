@@ -271,6 +271,7 @@ router.get('/leave/:id', authenticateToken, async (req, res) => {
         date_to:            leave.end_date,
         days_count:         parseFloat(leave.days_count) || 0,
         reason:             leave.reason,
+        leave_details:      leave.leave_details || null,
         status:             leave.status,
         created_at:         leave.created_at,
         updated_at:         leave.updated_at,
@@ -292,7 +293,7 @@ router.get('/leave/:id', authenticateToken, async (req, res) => {
 router.post('/apply', authenticateToken, upload.array('attachments', 5), async (req, res) => {
   try {
     const employeeId = req.user.employee_id;
-    const { leave_type, leave_location, date_from, date_to, days_count, reason, monetize_credits, commutation_requested } = req.body;
+    const { leave_type, leave_location, date_from, date_to, days_count, reason, monetize_credits, commutation_requested, leave_details } = req.body;
 
     // ✅ multipart/form-data sends booleans as strings ("true"/"false"), so parse explicitly
     const monetizeCreditsFlag = monetize_credits === 'true' || monetize_credits === true;
@@ -395,15 +396,16 @@ router.post('/apply', authenticateToken, upload.array('attachments', 5), async (
        (application_number, employee_id, leave_type, start_date, end_date, 
         days_count, reason, status, current_approver, monetize_credits,
         monetization_days, monetization_vl_days, monetization_sl_days,
-        commutation_requested, leave_location, created_at) 
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', 'hr', $8, $9, $10, $11, $12, $13, NOW()) 
+        commutation_requested, leave_location, leave_details, created_at) 
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'pending', 'hr', $8, $9, $10, $11, $12, $13, $14, NOW()) 
        RETURNING *`,
       [
         applicationNumber, employeeId, leave_type, date_from, date_to,
         requestedDays, reason || '', monetizeCreditsFlag,
         monetizationTotal, monetizationVl, monetizationSl,
         commutationRequestedFlag,
-        leaveLocationValue
+        leaveLocationValue,
+        leave_details || null
       ]
     );
 
