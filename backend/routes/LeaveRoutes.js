@@ -100,7 +100,7 @@ router.get('/eligibility/:employee_id', async (req, res) => {
     );
     if (rows.length === 0) return res.status(404).json({ success: false, message: 'Employee not found' });
     const u = rows[0];
-    const open = rules.isMonetizationOpen();
+    const monetization = await rules.getMonetizationStatus(db, employee_id, u.employment_type);
     res.json({
       success: true,
       eligibility: {
@@ -111,11 +111,8 @@ router.get('/eligibility/:employee_id', async (req, res) => {
         monthly_salary: u.monthly_salary !== null && u.monthly_salary !== undefined ? parseFloat(u.monthly_salary) : null,
         blocked_types: rules.getBlockedKeys({ sex: u.sex, employmentType: u.employment_type }),
         approval_chain: rules.getApprovalChain(u.employee_type),
-        monetization: {
-          open,
-          months: rules.MONETIZATION_MONTHS,
-          message: open ? null : rules.MONETIZATION_CLOSED_MESSAGE,
-        },
+        monetization_approval_chain: rules.getApprovalChain(u.employee_type, true),
+        monetization,
         required_attachments: rules.REQUIRED_ATTACHMENTS,
       },
     });
@@ -162,9 +159,10 @@ router.post('/apply', upload.array('attachments', 5), async (req, res) => {
     let monetizationSlDays = null;
     let monetizationDays = null; // total = VL + SL
     if (isTruthy(monetize_credits)) {
-      if (!rules.isMonetizationOpen()) {
+      const monetization = await rules.getMonetizationStatus(db, employee_id, emp.employment_type);
+      if (!monetization.allowed) {
         cleanupFiles(req.files);
-        return res.status(400).json({ success: false, message: rules.MONETIZATION_CLOSED_MESSAGE });
+        return res.status(400).json({ success: false, message: monetization.reason });
       }
       const vl = parseFloat(monetization_vl_days) || 0;
       const sl = parseFloat(monetization_sl_days) || 0;
@@ -352,7 +350,9 @@ router.post('/process/:id', async (req, res) => {
       employeeNotifTitle = 'Leave Application Rejected';
       employeeNotifMessage = `Your leave application (${application.application_number}) has been rejected by ${roleLabel}. Remarks: ${remarks || 'None'}`;
     } else {
-      nextApprover = rules.getNextApprover(approver_role, application.employee_type);
+      // Monetization (money matters) goes HR → OVCAF for everyone
+      const isMoney = isTruthy(application.monetize_credits) || isTruthy(application.commutation_requested);
+      nextApprover = rules.getNextApprover(approver_role, application.employee_type, isMoney);
 
       if (nextApprover) {
         const nextLabel = rules.ROLE_LABELS[nextApprover];
@@ -497,7 +497,10 @@ router.get('/details/:id', async (req, res) => {
         required_documents: rules.REQUIRED_ATTACHMENTS[key]?.docs || [],
         hr_must_verify: rules.HR_MUST_VERIFY.includes(key),
         ovcaa_must_verify: rules.OVCAA_MUST_VERIFY.includes(key),
-        approval_chain: rules.getApprovalChain(app.employee_type),
+        approval_chain: rules.getApprovalChain(
+          app.employee_type,
+          isTruthy(app.monetize_credits) || isTruthy(app.commutation_requested)
+        ),
       },
     });
   } catch (error) {

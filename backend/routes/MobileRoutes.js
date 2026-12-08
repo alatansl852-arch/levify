@@ -170,7 +170,7 @@ router.get('/eligibility', authenticateToken, async (req, res) => {
     );
     if (rows.length === 0) return res.status(404).json({ success: false, message: 'Employee not found' });
     const u = rows[0];
-    const open = rules.isMonetizationOpen();
+    const monetization = await rules.getMonetizationStatus(db, req.user.employee_id, u.employment_type);
     res.json({
       success: true,
       eligibility: {
@@ -181,7 +181,8 @@ router.get('/eligibility', authenticateToken, async (req, res) => {
         monthly_salary: u.monthly_salary != null ? parseFloat(u.monthly_salary) : null,
         blocked_types: rules.getBlockedKeys({ sex: u.sex, employmentType: u.employment_type }),
         approval_chain: rules.getApprovalChain(u.employee_type),
-        monetization: { open, months: rules.MONETIZATION_MONTHS, message: open ? null : rules.MONETIZATION_CLOSED_MESSAGE },
+        monetization_approval_chain: rules.getApprovalChain(u.employee_type, true),
+        monetization,
         required_attachments: rules.REQUIRED_ATTACHMENTS,
       },
     });
@@ -327,7 +328,10 @@ router.post('/apply', authenticateToken, upload.array('attachments', 5), async (
     if (eligibilityError) return fail(400, eligibilityError);
     const attachmentError = rules.checkAttachments(key, req.files ? req.files.length : 0);
     if (attachmentError) return fail(400, attachmentError);
-    if (monetizeCreditsFlag && !rules.isMonetizationOpen()) return fail(400, rules.MONETIZATION_CLOSED_MESSAGE);
+    if (monetizeCreditsFlag) {
+      const monetization = await rules.getMonetizationStatus(db, employeeId, user.employment_type);
+      if (!monetization.allowed) return fail(400, monetization.reason);
+    }
 
     const requestedDays = parseFloat(days_count);
     const balanceByKey = {
