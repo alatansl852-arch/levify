@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { useAuth } from '@/contexts/AuthContext';
@@ -15,8 +15,9 @@ import {
   Menu,
   X,
   Wallet,
+  Images,
+  UserCog,
 } from 'lucide-react';
-import { useState } from 'react';
 
 interface NavItem {
   label: string;
@@ -35,6 +36,10 @@ const getNavItems = (role: string): NavItem[] => {
       { label: 'Apply Leave', href: '/apply-leave', icon: <FileText className="h-5 w-5" /> },
       { label: 'Leave History', href: '/leave-history', icon: <History className="h-5 w-5" /> },
       { label: 'Leave Balance', href: '/leave-balance', icon: <Wallet className="h-5 w-5" /> },
+      // Faculty keep copies of their Special Orders here
+      ...(role === 'faculty'
+        ? [{ label: 'My S.O. Gallery', href: '/my-special-orders', icon: <Images className="h-5 w-5" /> }]
+        : []),
       { label: 'My Profile', href: '/profile', icon: <User className="h-5 w-5" /> },
     ];
   }
@@ -53,8 +58,8 @@ const getNavItems = (role: string): NavItem[] => {
     return [
       ...baseItems,
       { label: 'For Review', href: '/pending-requests', icon: <FileText className="h-5 w-5" /> },
-      // OVCAA sees staff records only (the page filters the list by role)
-      { label: 'Staff Records', href: '/employees', icon: <Users className="h-5 w-5" /> },
+      // OVCAA handles faculty leave, so it sees faculty records only
+      { label: 'Faculty Records', href: '/employees', icon: <Users className="h-5 w-5" /> },
       { label: 'All Requests', href: '/all-requests', icon: <CheckCircle className="h-5 w-5" /> },
       { label: 'My Profile', href: '/profile', icon: <User className="h-5 w-5" /> },
     ];
@@ -67,6 +72,14 @@ const getNavItems = (role: string): NavItem[] => {
       // OVCAF gives final approval for both faculty and staff
       { label: 'Employee Records', href: '/employees', icon: <Users className="h-5 w-5" /> },
       { label: 'All Requests', href: '/all-requests', icon: <CheckCircle className="h-5 w-5" /> },
+      { label: 'My Profile', href: '/profile', icon: <User className="h-5 w-5" /> },
+    ];
+  }
+
+  if (role === 'admin') {
+    return [
+      ...baseItems,
+      { label: 'Accounts', href: '/admin/accounts', icon: <UserCog className="h-5 w-5" /> },
       { label: 'My Profile', href: '/profile', icon: <User className="h-5 w-5" /> },
     ];
   }
@@ -99,6 +112,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       case 'hr':       return 'HR Personnel';
       case 'ovcaa':    return 'OVCAA';
       case 'ovcaf':    return 'OVCAF';
+      case 'admin':    return 'Administrator';
       default:         return role;
     }
   };
@@ -124,11 +138,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
           {/* Logo */}
           <div className="flex h-16 items-center justify-between border-b border-sidebar-border px-4">
             <Link to="/dashboard" className="flex items-center gap-2">
-              <img
-                src="/levify-logo.png"
-                alt="Levify Logo"
-                className="h-8 w-8 object-contain"
-              />
+              <img src="/levify-logo.png" alt="Levify Logo" className="h-8 w-8 object-contain" />
               <span className="text-lg font-bold text-sidebar-foreground">LEVIFY</span>
             </Link>
             <Button
@@ -183,32 +193,23 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
       <div className="flex flex-1 flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b bg-card px-4 lg:px-6">
-          <Button
-            variant="ghost"
-            size="icon"
-            className="lg:hidden"
-            onClick={() => setSidebarOpen(true)}
-          >
+          <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setSidebarOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
           <div className="flex-1">
-            <h1 className="text-lg font-semibold">
-              MSU Marawi Leave Management System
-            </h1>
+            <h1 className="text-lg font-semibold">MSU Marawi Leave Management System</h1>
           </div>
           <div className="flex items-center gap-2">
             <div className="hidden items-center gap-2 text-sm text-muted-foreground md:flex">
               <span>{new Date().toLocaleDateString('en-PH', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
             </div>
-            <NotificationBell />
+            {user.role !== 'admin' && <NotificationBell />}
           </div>
         </header>
 
         {/* Page content */}
         <main className="flex-1 p-4 lg:p-6">
-          <div className="animate-fade-in">
-            {children}
-          </div>
+          <div className="animate-fade-in">{children}</div>
         </main>
       </div>
     </div>

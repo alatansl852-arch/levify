@@ -12,12 +12,17 @@ app.use(cors());
 app.use(express.json());
 app.use('/uploads', express.static('uploads'));
 
-// Create uploads directory
-const uploadsDir = path.join(__dirname, 'uploads', 'leave-attachments');
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-  console.log('✅ Created uploads directory');
-}
+// Create uploads directories
+const uploadDirs = [
+  path.join(__dirname, 'uploads', 'leave-attachments'),
+  path.join(__dirname, 'uploads', 'faculty-documents'), // ✅ Faculty S.O. gallery
+];
+uploadDirs.forEach((dir) => {
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+    console.log('✅ Created uploads directory:', dir);
+  }
+});
 
 // Test database connection
 db.connect()
@@ -27,9 +32,10 @@ db.connect()
   })
   .catch(err => console.error('❌ PostgreSQL connection failed:', err));
 
+// Mobile routes
 const mobileRoutes = require('./routes/MobileRoutes');
-   app.use('/api/mobile', mobileRoutes);
-   console.log('✅ Mobile routes registered at /api/mobile');
+app.use('/api/mobile', mobileRoutes);
+console.log('✅ Mobile routes registered at /api/mobile');
 
 // Health check endpoint
 app.get('/api/health', (req, res) => {
@@ -62,16 +68,29 @@ const reportsRoutes = require('./routes/ReportsRoutes');
 app.use('/api/reports', reportsRoutes);
 console.log('✅ Reports routes registered at /api/reports');
 
+// ✅ Admin routes — account management (admin only)
+// File name is "Admin.js" (capital A) — must match exactly on Railway (Linux).
+const adminRoutes = require('./routes/Admin');
+app.use('/api/admin', adminRoutes);
+console.log('✅ Admin routes registered at /api/admin');
+
+// ✅ Faculty S.O. gallery routes (faculty only)
+// File name is "FacultyDocuments.js" — must match exactly on Railway (Linux).
+const facultyDocumentRoutes = require('./routes/FacultyDocuments');
+app.use('/api/faculty-documents', facultyDocumentRoutes);
+console.log('✅ Faculty document routes registered at /api/faculty-documents');
+
 // 404 handler
 app.use((req, res) => {
   console.log('❌ 404 - Route not found:', req.method, req.url);
   res.status(404).json({ success: false, message: 'Route not found' });
 });
 
-// Error handler
+// Error handler (also catches multer upload errors, e.g. file too large)
 app.use((err, req, res, next) => {
   console.error('❌ Server error:', err);
-  res.status(500).json({ success: false, message: err.message });
+  const message = err.code === 'LIMIT_FILE_SIZE' ? 'File is too large' : err.message;
+  res.status(err.code === 'LIMIT_FILE_SIZE' ? 400 : 500).json({ success: false, message });
 });
 
 const PORT = process.env.PORT || 5000;

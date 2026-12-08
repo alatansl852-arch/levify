@@ -6,28 +6,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import {
   Users, Search, Eye, Filter, Mail, Building2, Briefcase,
   CalendarCheck, CalendarX, BookOpen, MinusCircle, Award,
@@ -40,8 +21,9 @@ interface Employee {
   email: string;
   department: string;
   position: string;
+  sex?: 'male' | 'female' | null;
   employee_type: 'teaching' | 'non-teaching';
-  employment_type: 'permanent' | 'contractual';
+  employment_type: string;
   vacation_leave_balance: number;
   sick_leave_balance: number;
   special_privilege_leave_balance?: number;
@@ -60,44 +42,31 @@ export default function EmployeesPage() {
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('all');
   const [deptFilter, setDeptFilter] = useState('all');
-
-  // state for the details modal
   const [selectedEmployee, setSelectedEmployee] = useState<Employee | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-  // OVCAA reviews staff only. HR and OVCAF see both faculty and staff.
-  const isStaffOnly = user?.role === 'ovcaa';
+  // OVCAA handles faculty leave, so it sees faculty only. HR and OVCAF see everyone.
+  const isFacultyOnly = user?.role === 'ovcaa';
 
   useEffect(() => {
     fetchEmployees();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.role]);
 
   const fetchEmployees = async () => {
     try {
       setIsLoading(true);
       const token = localStorage.getItem('levify_token');
-
-      const response = await fetch(`${API_BASE_URL}/employees/all`, {
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        }
+      const url = `${API_BASE_URL}/employees/all${isFacultyOnly ? '?type=teaching' : ''}`;
+      const response = await fetch(url, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       });
-
       const data = await response.json();
-
       if (data.success) {
-        let filteredEmployees = data.employees;
-
-        // OVCAA sees only staff (non-teaching).
-        // HR and OVCAF (final approval) see ALL employees: faculty + staff.
-        if (user?.role === 'ovcaa') {
-          filteredEmployees = filteredEmployees.filter(
-            (emp: Employee) => emp.employee_type === 'non-teaching'
-          );
-        }
-
-        setEmployees(filteredEmployees);
+        const list: Employee[] = isFacultyOnly
+          ? data.employees.filter((emp: Employee) => emp.employee_type === 'teaching')
+          : data.employees;
+        setEmployees(list);
       }
     } catch (error) {
       console.error('Error fetching employees:', error);
@@ -108,36 +77,26 @@ export default function EmployeesPage() {
 
   // Employee ID is confidential, so it is intentionally NOT searchable
   const filteredEmployees = employees.filter((emp) => {
+    const q = searchTerm.toLowerCase();
     const matchesSearch =
-      emp.full_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      emp.department.toLowerCase().includes(searchTerm.toLowerCase());
-
+      emp.full_name.toLowerCase().includes(q) ||
+      emp.email.toLowerCase().includes(q) ||
+      (emp.department || '').toLowerCase().includes(q);
     const matchesType =
       typeFilter === 'all' ||
       (typeFilter === 'faculty' && emp.employee_type === 'teaching') ||
       (typeFilter === 'staff' && emp.employee_type === 'non-teaching');
-
     const matchesDept = deptFilter === 'all' || emp.department === deptFilter;
-
     return matchesSearch && matchesType && matchesDept;
   });
 
-  const departments = [...new Set(employees.map((e) => e.department))].sort();
-
-  const getPageTitle = () => (isStaffOnly ? 'Staff Records' : 'Employee Records');
-
-  const getPageDescription = () =>
-    isStaffOnly
-      ? 'View and manage staff information and leave balances'
-      : 'View and manage employee information and leave balances';
+  const departments = [...new Set(employees.map((e) => e.department).filter(Boolean))].sort();
 
   const handleViewDetails = (emp: Employee) => {
     setSelectedEmployee(emp);
     setIsDetailsOpen(true);
   };
 
-  // simple eligibility check: has at least half a day of either leave type available
   const getEligibility = (emp: Employee) => {
     const vl = Number(emp.vacation_leave_balance) || 0;
     const sl = Number(emp.sick_leave_balance) || 0;
@@ -147,8 +106,10 @@ export default function EmployeesPage() {
   return (
     <DashboardLayout>
       <PageHeader
-        title={getPageTitle()}
-        description={getPageDescription()}
+        title={isFacultyOnly ? 'Faculty Records' : 'Employee Records'}
+        description={isFacultyOnly
+          ? 'View faculty information and leave balances'
+          : 'View and manage employee information and leave balances'}
       />
 
       <Card>
@@ -157,14 +118,12 @@ export default function EmployeesPage() {
             <div>
               <CardTitle className="text-lg flex items-center gap-2">
                 <Users className="h-5 w-5" />
-                {isStaffOnly ? 'Staff Directory' : 'Employee Directory'}
+                {isFacultyOnly ? 'Faculty Directory' : 'Employee Directory'}
               </CardTitle>
               <CardDescription>
                 {isLoading
-                  ? 'Loading employees...'
-                  : `${filteredEmployees.length} of ${employees.length} ${
-                      isStaffOnly ? 'staff members' : 'employees'
-                    }`}
+                  ? 'Loading...'
+                  : `${filteredEmployees.length} of ${employees.length} ${isFacultyOnly ? 'faculty members' : 'employees'}`}
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -178,15 +137,14 @@ export default function EmployeesPage() {
                 />
               </div>
 
-              {/* Type filter for HR and OVCAF (OVCAA only sees staff) */}
-              {!isStaffOnly && (
+              {!isFacultyOnly && (
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
                   <SelectTrigger className="w-[130px]">
                     <Filter className="mr-2 h-4 w-4" />
                     <SelectValue placeholder="Type" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="all">All types</SelectItem>
                     <SelectItem value="faculty">Faculty</SelectItem>
                     <SelectItem value="staff">Staff</SelectItem>
                   </SelectContent>
@@ -198,11 +156,9 @@ export default function EmployeesPage() {
                   <SelectValue placeholder="Department" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Departments</SelectItem>
+                  <SelectItem value="all">All departments</SelectItem>
                   {departments.map((dept) => (
-                    <SelectItem key={dept} value={dept}>
-                      {dept}
-                    </SelectItem>
+                    <SelectItem key={dept} value={dept}>{dept}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -226,34 +182,24 @@ export default function EmployeesPage() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      Loading employees...
-                    </TableCell>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell>
                   </TableRow>
                 ) : filteredEmployees.length > 0 ? (
                   filteredEmployees.map((emp) => (
                     <TableRow key={emp.id} className="table-row-hover">
                       <TableCell>
-                        <div>
-                          <p className="font-medium">{emp.full_name}</p>
-                          <p className="text-xs text-muted-foreground">{emp.email}</p>
-                        </div>
+                        <p className="font-medium">{emp.full_name}</p>
+                        <p className="text-xs text-muted-foreground">{emp.email}</p>
                       </TableCell>
-                      <TableCell className="text-sm max-w-[200px] truncate">
-                        {emp.department}
-                      </TableCell>
+                      <TableCell className="text-sm max-w-[200px] truncate">{emp.department}</TableCell>
                       <TableCell className="text-sm">{emp.position}</TableCell>
                       <TableCell>
                         <Badge variant={emp.employee_type === 'teaching' ? 'default' : 'secondary'}>
                           {emp.employee_type === 'teaching' ? 'Faculty' : 'Staff'}
                         </Badge>
                       </TableCell>
-                      <TableCell className="font-medium">
-                        {emp.vacation_leave_balance ? Number(emp.vacation_leave_balance).toFixed(2) : '0.00'}
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        {emp.sick_leave_balance ? Number(emp.sick_leave_balance).toFixed(2) : '0.00'}
-                      </TableCell>
+                      <TableCell className="font-medium">{Number(emp.vacation_leave_balance || 0).toFixed(2)}</TableCell>
+                      <TableCell className="font-medium">{Number(emp.sick_leave_balance || 0).toFixed(2)}</TableCell>
                       <TableCell className="text-right">
                         <Button variant="ghost" size="sm" onClick={() => handleViewDetails(emp)}>
                           <Eye className="h-4 w-4" />
@@ -263,9 +209,7 @@ export default function EmployeesPage() {
                   ))
                 ) : (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
-                      No employees found matching your criteria
-                    </TableCell>
+                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No records match your search</TableCell>
                   </TableRow>
                 )}
               </TableBody>
@@ -274,87 +218,52 @@ export default function EmployeesPage() {
         </CardContent>
       </Card>
 
-      {/* Employee details modal */}
       <Dialog open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
         <DialogContent className="sm:max-w-[520px]">
           {selectedEmployee && (
             <>
               <DialogHeader>
                 <DialogTitle className="text-xl">{selectedEmployee.full_name}</DialogTitle>
-                {/* Employee ID removed (confidential). Kept for screen readers only. */}
-                <DialogDescription className="sr-only">
-                  Employee details
-                </DialogDescription>
+                <DialogDescription className="sr-only">Employee details</DialogDescription>
               </DialogHeader>
 
               <div className="space-y-4 mt-2">
-                <div className="flex items-center gap-3 text-sm">
-                  <Mail className="h-4 w-4 text-muted-foreground" />
-                  <span>{selectedEmployee.email}</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <Building2 className="h-4 w-4 text-muted-foreground" />
-                  <span>{selectedEmployee.department}</span>
-                </div>
-                <div className="flex items-center gap-3 text-sm">
-                  <Briefcase className="h-4 w-4 text-muted-foreground" />
-                  <span>{selectedEmployee.position}</span>
-                </div>
+                <div className="flex items-center gap-3 text-sm"><Mail className="h-4 w-4 text-muted-foreground" /><span>{selectedEmployee.email}</span></div>
+                <div className="flex items-center gap-3 text-sm"><Building2 className="h-4 w-4 text-muted-foreground" /><span>{selectedEmployee.department}</span></div>
+                <div className="flex items-center gap-3 text-sm"><Briefcase className="h-4 w-4 text-muted-foreground" /><span>{selectedEmployee.position}</span></div>
 
                 <div className="flex items-center gap-2 pt-1 flex-wrap">
                   <Badge variant={selectedEmployee.employee_type === 'teaching' ? 'default' : 'secondary'}>
                     {selectedEmployee.employee_type === 'teaching' ? 'Faculty' : 'Staff'}
                   </Badge>
-                  <Badge variant="outline" className="capitalize">
-                    {selectedEmployee.employment_type}
-                  </Badge>
-                  {selectedEmployee.salary_grade ? (
-                    <Badge variant="outline">SG - {selectedEmployee.salary_grade}</Badge>
-                  ) : null}
+                  <Badge variant="outline" className="capitalize">{selectedEmployee.employment_type}</Badge>
+                  {selectedEmployee.sex && <Badge variant="outline" className="capitalize">{selectedEmployee.sex}</Badge>}
+                  {selectedEmployee.salary_grade ? <Badge variant="outline">SG - {selectedEmployee.salary_grade}</Badge> : null}
                 </div>
 
-                {/* Current balances */}
                 <div className="border-t pt-4 grid grid-cols-2 gap-4">
                   <div className="rounded-lg border p-3">
                     <p className="text-xs text-muted-foreground">Vacation Leave</p>
-                    <p className="text-lg font-semibold text-primary">
-                      {Number(selectedEmployee.vacation_leave_balance || 0).toFixed(2)} days
-                    </p>
+                    <p className="text-lg font-semibold text-primary">{Number(selectedEmployee.vacation_leave_balance || 0).toFixed(2)} days</p>
                   </div>
                   <div className="rounded-lg border p-3">
                     <p className="text-xs text-muted-foreground">Sick Leave</p>
-                    <p className="text-lg font-semibold text-primary">
-                      {Number(selectedEmployee.sick_leave_balance || 0).toFixed(2)} days
-                    </p>
+                    <p className="text-lg font-semibold text-primary">{Number(selectedEmployee.sick_leave_balance || 0).toFixed(2)} days</p>
                   </div>
                 </div>
 
-                {/* Lifetime totals */}
                 <div className="border-t pt-4 space-y-2">
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground flex items-center gap-2">
-                      <BookOpen className="h-4 w-4" />
-                      Total Leave Credits (Lifetime)
-                    </span>
-                    <span className="font-medium">
-                      {Number(selectedEmployee.total_leave_credits || 0).toFixed(2)} days
-                    </span>
+                    <span className="text-muted-foreground flex items-center gap-2"><BookOpen className="h-4 w-4" />Total leave credits (lifetime)</span>
+                    <span className="font-medium">{Number(selectedEmployee.total_leave_credits || 0).toFixed(2)} days</span>
                   </div>
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground flex items-center gap-2">
-                      <MinusCircle className="h-4 w-4" />
-                      Total Leave Availed / Monetized
-                    </span>
-                    <span className="font-medium">
-                      {Number(selectedEmployee.total_leave_availed || 0).toFixed(2)} days
-                    </span>
+                    <span className="text-muted-foreground flex items-center gap-2"><MinusCircle className="h-4 w-4" />Total leave availed / monetized</span>
+                    <span className="font-medium">{Number(selectedEmployee.total_leave_availed || 0).toFixed(2)} days</span>
                   </div>
                   {selectedEmployee.salary_grade ? (
                     <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground flex items-center gap-2">
-                        <Award className="h-4 w-4" />
-                        Salary Grade
-                      </span>
+                      <span className="text-muted-foreground flex items-center gap-2"><Award className="h-4 w-4" />Salary grade</span>
                       <span className="font-medium">SG - {selectedEmployee.salary_grade}</span>
                     </div>
                   ) : null}
@@ -362,19 +271,9 @@ export default function EmployeesPage() {
 
                 <div className="border-t pt-4 flex items-center gap-2">
                   {getEligibility(selectedEmployee) ? (
-                    <>
-                      <CalendarCheck className="h-5 w-5 text-green-600" />
-                      <span className="text-sm font-medium text-green-700">
-                        Eligible to file for leave
-                      </span>
-                    </>
+                    <><CalendarCheck className="h-5 w-5 text-green-600" /><span className="text-sm font-medium text-green-700">Eligible to file for leave</span></>
                   ) : (
-                    <>
-                      <CalendarX className="h-5 w-5 text-red-600" />
-                      <span className="text-sm font-medium text-red-700">
-                        Insufficient leave balance
-                      </span>
-                    </>
+                    <><CalendarX className="h-5 w-5 text-red-600" /><span className="text-sm font-medium text-red-700">Insufficient leave balance</span></>
                   )}
                 </div>
               </div>

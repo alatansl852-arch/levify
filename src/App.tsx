@@ -3,7 +3,7 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { AuthProvider, useAuth, UserRole } from "./contexts/AuthContext";
 import { LeaveProvider } from "./contexts/LeaveContext";
 import LoginPage from "./pages/LoginPage";
 import DashboardPage from "./pages/DashboardPage";
@@ -16,59 +16,66 @@ import EmployeesPage from "./pages/EmployeesPage";
 import HistoryPage from "./pages/AllRequestsPage";
 import ProfilePage from "./pages/ProfilePage";
 import PrintLeaveForm from "./pages/PrintLeaveForm";
+import AdminAccountsPage from "./pages/AdminAccountsPage";
+import FacultyDocumentsPage from "./pages/FacultyDocumentsPage";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { isAuthenticated } = useAuth();
-  
+/**
+ * Requires login. If `roles` is given, only those roles may open the page;
+ * everyone else is sent back to their dashboard.
+ */
+function ProtectedRoute({ children, roles }: { children: React.ReactNode; roles?: UserRole[] }) {
+  const { isAuthenticated, user } = useAuth();
+
   if (!isAuthenticated) {
     return <Navigate to="/" replace />;
   }
-  
+
+  if (roles && user && !roles.includes(user.role)) {
+    return <Navigate to="/dashboard" replace />;
+  }
+
   return <>{children}</>;
 }
+
+const EMPLOYEES: UserRole[] = ["staff", "faculty"];
+const APPROVERS: UserRole[] = ["hr", "ovcaa", "ovcaf"];
 
 function AppRoutes() {
   const { isAuthenticated } = useAuth();
 
   return (
     <Routes>
-      {/* Login route */}
-      <Route 
-        path="/" 
-        element={
-          isAuthenticated ? 
-            <Navigate to="/dashboard" replace /> : 
-            <LoginPage />
-        } 
-      />
-      
-      {/* Add /login as an alias */}
-      <Route 
-        path="/login" 
-        element={
-          isAuthenticated ? 
-            <Navigate to="/dashboard" replace /> : 
-            <LoginPage />
-        } 
-      />
-      
-      {/* Protected routes */}
+      {/* Login */}
+      <Route path="/" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+      <Route path="/login" element={isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />} />
+
+      {/* Everyone */}
       <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
-      <Route path="/apply-leave" element={<ProtectedRoute><ApplyLeavePage /></ProtectedRoute>} />
-      <Route path="/leave-history" element={<ProtectedRoute><LeaveHistoryPage /></ProtectedRoute>} />
-      <Route path="/leave-balance" element={<ProtectedRoute><LeaveBalancePage /></ProtectedRoute>} />
-      <Route path="/pending-requests" element={<ProtectedRoute><PendingRequestsPage /></ProtectedRoute>} />
-      <Route path="/monetization" element={<ProtectedRoute><MonetizationPage /></ProtectedRoute>} />
-      {/* All Requests now points to the merged History page (was /reports) */}
-      <Route path="/all-requests" element={<ProtectedRoute><HistoryPage /></ProtectedRoute>} />
-      <Route path="/employees" element={<ProtectedRoute><EmployeesPage /></ProtectedRoute>} />
       <Route path="/profile" element={<ProtectedRoute><ProfilePage /></ProtectedRoute>} />
-      {/* Printable CSC leave form, opened after OVCAF gives final approval */}
+
+      {/* Employees (faculty and staff) */}
+      <Route path="/apply-leave" element={<ProtectedRoute roles={EMPLOYEES}><ApplyLeavePage /></ProtectedRoute>} />
+      <Route path="/leave-history" element={<ProtectedRoute roles={EMPLOYEES}><LeaveHistoryPage /></ProtectedRoute>} />
+      <Route path="/leave-balance" element={<ProtectedRoute roles={EMPLOYEES}><LeaveBalancePage /></ProtectedRoute>} />
+
+      {/* Faculty only — Special Order gallery */}
+      <Route path="/my-special-orders" element={<ProtectedRoute roles={["faculty"]}><FacultyDocumentsPage /></ProtectedRoute>} />
+
+      {/* Approvers */}
+      <Route path="/pending-requests" element={<ProtectedRoute roles={APPROVERS}><PendingRequestsPage /></ProtectedRoute>} />
+      <Route path="/monetization" element={<ProtectedRoute roles={APPROVERS}><MonetizationPage /></ProtectedRoute>} />
+      <Route path="/all-requests" element={<ProtectedRoute roles={APPROVERS}><HistoryPage /></ProtectedRoute>} />
+      <Route path="/employees" element={<ProtectedRoute roles={APPROVERS}><EmployeesPage /></ProtectedRoute>} />
+
+      {/* Admin only — account management */}
+      <Route path="/admin/accounts" element={<ProtectedRoute roles={["admin"]}><AdminAccountsPage /></ProtectedRoute>} />
+
+      {/* Printable CSC leave form, opened after final approval */}
       <Route path="/print-leave/:id" element={<ProtectedRoute><PrintLeaveForm /></ProtectedRoute>} />
-      
+
       {/* 404 */}
       <Route path="*" element={<NotFound />} />
     </Routes>
